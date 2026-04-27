@@ -1,0 +1,10 @@
+
+  # User Authentication and Management
+
+  This repository contains the reference implementation for the User Authentication and Management interface prototype.
+
+  ## Running the code
+
+  Run `npm i` to install the dependencies.
+
+  Run `npm run dev` to start the development server.
