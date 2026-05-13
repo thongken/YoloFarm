@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { useOutletContext } from 'react-router';
-import { Gauge, Lightbulb, Loader2, Power, Send } from 'lucide-react';
+import { Gauge, Lightbulb, Loader2, Power, Send, Mic, MicOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiClient } from '../lib/api';
 import { Button } from '../components/ui/button';
@@ -26,6 +26,12 @@ interface DeviceCommandOut {
   created_at: string;
 }
 
+interface VoiceCommandResult {
+  transcript: string;
+  commands_executed: Array<{ device: string; action: string; value?: string; status: string }>;
+  inference_time_ms: number;
+}
+
 type PendingMap = Record<string, boolean>;
 
 function deviceStateToOutlet(devices: DeviceLive[]) {
@@ -46,6 +52,10 @@ export function DeviceControl() {
   const [pending, setPending] = useState<PendingMap>({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [isRecording, setIsRecording] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
 
   const deviceMap = useMemo(
     () => Object.fromEntries(devices.map((device) => [device.device_type, device])),
@@ -118,6 +128,69 @@ export function DeviceControl() {
   const handleQuickAction = async (commands: Array<{ deviceType: string; value: string }>, message: string) => {
     await Promise.all(commands.map((command) => sendCommand(command.deviceType, command.value)));
     toast.success(message);
+  };
+
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      chunksRef.current = [];
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        const blob = new Blob(chunksRef.current, { type: 'audio/wav' });
+        const formData = new FormData();
+        formData.append('file', blob, 'voice.wav');
+        await sendVoiceCommand(formData);
+        stream.getTracks().forEach(track => track.stop());
+      };
+
+      recorder.start();
+      setIsRecording(true);
+    } catch (err) {
+      toast.error('Không thể truy cập microphone. Vui lòng cấp quyền.');
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+    }
+  };
+
+  const sendVoiceCommand = async (formData: FormData) => {
+    setPending((current) => ({ ...current, voice: true }));
+    try {
+      const response = await apiClient.post<VoiceCommandResult>('/v1/voice/command', formData);
+      toast.success(`Nhận diện: "${response.transcript}"`);
+      
+      if (response.commands_executed.length === 0) {
+        toast.info('Không tìm thấy lệnh hợp lệ trong câu nói');
+      } else {
+        await loadDevices(); // Reload to sync new device states
+        
+        // Tạo thông báo hiển thị các lệnh đã gửi
+        const executedMsgs = response.commands_executed.map(c => {
+          const deviceName = c.device === 'pump' ? 'Máy bơm' : c.device === 'led' ? 'Đèn LED' : 'Servo';
+          if (c.status.startsWith('error')) return `${deviceName}: Lỗi`;
+          if (c.action === 'on') return `Bật ${deviceName.toLowerCase()}`;
+          if (c.action === 'off') return `Tắt ${deviceName.toLowerCase()}`;
+          if (c.action === 'set') return `Xoay ${deviceName.toLowerCase()} ${c.value || ''}°`;
+          return `${deviceName} ${c.action}`;
+        }).join(', ');
+        
+        toast.success(`Thực thi: ${executedMsgs}`);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Lỗi xử lý giọng nói');
+    } finally {
+      setPending((current) => ({ ...current, voice: false }));
+    }
   };
 
   return (
@@ -262,6 +335,53 @@ export function DeviceControl() {
             >
               Reset (90°)
             </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-pink-100">
+              <Mic className="h-6 w-6 text-pink-600" />
+            </div>
+            <div>
+              <CardTitle>Điều khiển bằng giọng nói</CardTitle>
+              <CardDescription>Nhấn giữ nút để nói lệnh (VD: "Bật máy bơm", "Tắt đèn")</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-col items-center justify-center gap-4 rounded-lg bg-gray-50 p-6">
+            <Button
+              size="lg"
+              className={`h-24 w-24 rounded-full transition-all duration-300 ${
+                isRecording 
+                  ? 'bg-red-500 hover:bg-red-600 animate-pulse ring-4 ring-red-200' 
+                  : 'bg-pink-600 hover:bg-pink-700'
+              }`}
+              onMouseDown={startRecording}
+              onMouseUp={stopRecording}
+              onMouseLeave={stopRecording}
+              onTouchStart={startRecording}
+              onTouchEnd={stopRecording}
+              disabled={isLoading || pending.voice}
+            >
+              {pending.voice ? (
+                <Loader2 className="h-10 w-10 animate-spin text-white" />
+              ) : isRecording ? (
+                <MicOff className="h-10 w-10 text-white" />
+              ) : (
+                <Mic className="h-10 w-10 text-white" />
+              )}
+            </Button>
+            <p className="text-center text-sm text-gray-500">
+              {pending.voice 
+                ? 'Đang xử lý giọng nói...' 
+                : isRecording 
+                  ? 'Đang lắng nghe... (Thả ra để gửi)' 
+                  : 'Nhấn và giữ để nói'}
+            </p>
           </div>
         </CardContent>
       </Card>

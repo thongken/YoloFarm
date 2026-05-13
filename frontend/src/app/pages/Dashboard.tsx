@@ -76,7 +76,7 @@ export function Dashboard() {
 
   const menuItems = [
     { icon: LayoutDashboard, label: 'Tổng quan', path: '/', roles: ['farmer', 'manager', 'admin'] },
-    { icon: Power, label: 'Điều khiển thiết bị', path: '/device-control', roles: ['farmer', 'manager'] },
+    { icon: Power, label: 'Điều khiển thiết bị', path: '/device-control', roles: ['farmer', 'manager', 'admin'] },
     { icon: Calendar, label: 'Lịch hẹn giờ', path: '/schedule', roles: ['manager', 'admin'] },
     { icon: BarChart3, label: 'Thống kê', path: '/statistics', roles: ['manager', 'admin'] },
     { icon: Bell, label: 'Cảnh báo', path: '/alerts', roles: ['farmer', 'manager', 'admin'] },

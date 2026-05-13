@@ -1,4 +1,4 @@
-﻿# YoloFarm Backend
+# YoloFarm Backend
 
 Core MVP backend skeleton for UC01-UC08 and UC06.2.
 
