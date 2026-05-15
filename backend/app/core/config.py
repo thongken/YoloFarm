@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     adafruit_io_base_url: str = "https://io.adafruit.com/api/v2"
 
     ai_plant_disease_url: str = "http://ai-plant-disease:8001"
+    ai_voice_url: str = "http://ai-voice:8002"
 
     scheduler_timezone: str = "Asia/Ho_Chi_Minh"
 

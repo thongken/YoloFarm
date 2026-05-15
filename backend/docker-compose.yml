@@ -43,5 +43,15 @@ services:
     volumes:
       - ./ai-services/plant-disease/model:/app/model
 
+  ai-voice:
+    build:
+      context: ./ai-services/voice
+    container_name: yolofarm-ai-voice
+    ports:
+      - "8002:8002"
+    volumes:
+      - ./ai-services/voice/model:/app/model
+    restart: unless-stopped
+
 volumes:
   postgres_data:
