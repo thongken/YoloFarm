@@ -20,3 +20,27 @@ yolofarm_gateway
 *.txt
 
 YoloFarm
+
+# Local generated files
+/dataset/
+/model_training/
+/runs/
+/docs/
+/test_leaf*.jpg
+/test_leaf*.png
+
+/backend/uploads/
+/backend/static/
+/backend/ai-services/plant-disease/uploads/
+/backend/ai-services/plant-disease/outputs/
+/backend/ai-services/plant-disease/app_old.py
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Model archives not used by YOLO runtime
+*.keras
+*.zip
