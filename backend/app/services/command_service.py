@@ -69,3 +69,23 @@ class CommandService:
             status=command.status,
             created_at=command.created_at,
         )
+
+    async def send_command_by_type(
+        self, device_type: str, command_value: str, user_id: int
+    ) -> DeviceCommandOut:
+        """Look up a device by device_type and send a command to it.
+
+        Used by the voice command flow where we know the type ('pump', 'led',
+        'servo') but not the specific device_id.
+        """
+        device = self.devices_repo.get_by_type(device_type)
+        if device is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"No device found with type '{device_type}'",
+            )
+        return await self.send_command(
+            device_id=device.id,
+            command_value=command_value,
+            user_id=user_id,
+        )
