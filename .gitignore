@@ -8,7 +8,7 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-uv.lock
+uploads
 
 .pytest_cache
 __pycache__

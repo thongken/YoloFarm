@@ -34,11 +34,15 @@ def load_model():
     )
     logger.info("Vietnamese ASR model loaded successfully")
 
+MIN_SAMPLES = 16000  # 1 second minimum — encoder Conv layers require this
+
+
 def read_wave(path: str):
     with wave.open(path) as f:
         assert f.getnchannels() == 1 and f.getsampwidth() == 2
         samples = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16)
         return samples.astype(np.float32) / 32768, f.getframerate()
+
 
 @app.post("/transcribe")
 async def transcribe(file: UploadFile = File(...)):
@@ -53,19 +57,33 @@ async def transcribe(file: UploadFile = File(...)):
 
     # Convert to 16kHz mono WAV via ffmpeg
     out = Path(f"/tmp/{uuid.uuid4()}.wav")
-    os.system(f"ffmpeg -hide_banner -loglevel error -i '{tmp}' -ar 16000 -ac 1 '{out}' -y")
+    ret = os.system(f"ffmpeg -hide_banner -loglevel error -i '{tmp}' -ar 16000 -ac 1 '{out}' -y")
     tmp.unlink(missing_ok=True)
 
-    # Inference
-    start = time.time()
-    samples, sr = read_wave(str(out))
-    stream = recognizer.create_stream()
-    stream.accept_waveform(sr, samples)
-    recognizer.decode_stream(stream)
-    text = stream.result.text.strip()
-    elapsed_ms = int((time.time() - start) * 1000)
+    if ret != 0 or not out.exists():
+        raise HTTPException(status_code=422, detail="Could not decode audio file.")
 
-    out.unlink(missing_ok=True)
+    # Inference
+    try:
+        start = time.time()
+        samples, sr = read_wave(str(out))
+
+        # Pad to minimum length so Conv encoder doesn't crash on short clips
+        if len(samples) < MIN_SAMPLES:
+            logger.warning("Audio too short (%d samples), padding to %d", len(samples), MIN_SAMPLES)
+            samples = np.pad(samples, (0, MIN_SAMPLES - len(samples)))
+
+        stream = recognizer.create_stream()
+        stream.accept_waveform(sr, samples)
+        recognizer.decode_stream(stream)
+        text = stream.result.text.strip()
+        elapsed_ms = int((time.time() - start) * 1000)
+    except Exception as exc:
+        logger.error("Inference error: %s", exc)
+        raise HTTPException(status_code=422, detail=f"Inference failed: {exc}") from exc
+    finally:
+        out.unlink(missing_ok=True)
+
     return {"text": text, "inference_time_ms": elapsed_ms}
 
 @app.get("/health")
